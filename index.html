@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Electrolysis Lab | IGCSE Chemistry 0620 Simulation</title>
+<meta name="description" content="Free interactive electrolysis simulation for IGCSE Chemistry 0620. Predict the products, then compare dilute and concentrated sodium chloride and dilute sulfuric acid.">
+<meta property="og:title" content="Electrolysis Lab | IGCSE Chemistry 0620">
+<meta property="og:description" content="Predict, energise and compare aqueous electrolysis cells.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--bg:#cbe8f6;--panel:#fff;--ink:#14293d;--line:#2d5573;--accent:#ffd33d;--reset:#f58220;--ok:#17703a;--bad:#b3261e}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f2233;--panel:#18324a;--ink:#eaf4fb;--line:#6f9dbd;--ok:#72dc97;--bad:#ff9a91}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Trebuchet MS",Verdana,sans-serif}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 16px}
+h1{font-size:1.3rem;margin:0}h2{font-size:1rem;margin:0 0 8px}
+main{display:grid;grid-template-columns:250px minmax(0,1fr) 320px;gap:12px;padding:0 12px 12px;align-items:start}
+@media(max-width:980px){main{grid-template-columns:1fr}#stage{order:-1}}
+section,aside{background:var(--panel);border:2px solid var(--line);border-radius:10px;padding:12px;min-width:0}
+aside{background:none;border:0;padding:0;display:grid;gap:12px}
+button,select,input{font:inherit;color:inherit}
+button,select{background:var(--panel);border:2px solid var(--line);border-radius:8px;padding:7px 10px;width:100%;margin-bottom:6px;cursor:pointer}
+button[aria-pressed=true],button.go{background:var(--accent);color:#14293d;font-weight:bold}
+button.reset{background:var(--reset);color:#14293d;font-weight:bold}
+:focus-visible{outline:3px solid var(--reset);outline-offset:2px}
+label{display:block;margin:8px 0 3px}label input[type=checkbox]{margin-right:8px}
+input[type=range]{width:100%}
+canvas{display:block;margin:auto;max-width:100%;background:#f7fcff;border-radius:6px}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid var(--line);padding:4px;text-align:left}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.eq{font-weight:bold}
+#msg{min-height:1.4em;color:var(--bad);font-weight:bold}
+</style>
+</head>
+<body>
+<header><h1>Electrolysis Lab: aqueous solutions</h1><strong id="score" aria-live="polite"></strong></header>
+<main>
+<section aria-label="Controls">
+<h2>Electrolyte</h2>
+<div id="pick"></div>
+<label><input type="checkbox" id="compare">Compare dilute and concentrated NaCl</label>
+<label for="mat">Inert electrodes</label>
+<select id="mat"><option value="#3b3f45">Graphite</option><option value="#c5ccd3">Platinum</option></select>
+<label for="volts">Voltage: <b id="vout">6.0 V</b></label>
+<input type="range" id="volts" min="0" max="12" step="0.5" value="6">
+<button id="power" aria-pressed="false">Power: OFF</button>
+<div id="msg" role="alert"></div>
+<label><input type="checkbox" id="predict" checked>Student Prediction Mode</label>
+<label><input type="checkbox" id="zoom">Sub-microscopic zoom</label>
+<button class="reset" id="reset">Reset experiment</button>
+<button id="clear">Clear score</button>
+</section>
+<section id="stage">
+<canvas id="cv" role="img" aria-label="Electrolysis cell animation. Results are also given in the readout panel.">Your browser does not support canvas.</canvas>
+</section>
+<aside>
+<section id="quiz" aria-live="polite"></section>
+<section><h2>Readout</h2><div id="live"></div></section>
+<section id="info"></section>
+</aside>
+</main>
+<script>
+(function(){
+"use strict";
+var $=function(i){return document.getElementById(i)};
+var cv=$("cv"),g=cv.getContext&&cv.getContext("2d");
+if(!g){$("msg").textContent="This browser cannot draw the simulation. Please update it.";return}
+var CE="2H⁺ + 2e⁻ → H₂";
+var E={
+dil:{name:"Dilute NaCl(aq)",short:"Dilute NaCl",k:.45,ox:"OH⁻",ag:"O₂",an:[["Cl⁻",3],["OH⁻",4]],cat:[["Na⁺",3],["H⁺",4]],
+ eq:"4OH⁻ → 2H₂O + O₂ + 4e⁻",why:"Chloride is dilute, so hydroxide ions from water are discharged.",
+ obs:"Colourless gas at both electrodes, about 2 volumes of H₂ to 1 of O₂. Water is used up, so the NaCl becomes more concentrated."},
+conc:{name:"Concentrated NaCl(aq)",short:"Concentrated NaCl",k:1,ox:"Cl⁻",ag:"Cl₂",an:[["Cl⁻",10],["OH⁻",2]],cat:[["Na⁺",9],["H⁺",3]],
+ eq:"2Cl⁻ → Cl₂ + 2e⁻",why:"The high chloride concentration means Cl⁻ is discharged in preference to OH⁻.",
+ obs:"Rapid bubbling. Pale yellow-green gas at the anode, colourless gas at the cathode, about equal volumes (some Cl₂ dissolves in a real cell). Sodium hydroxide is left in solution, so it turns alkaline."},
+acid:{name:"Dilute H₂SO₄(aq)",short:"Dilute H₂SO₄",k:.75,ox:"OH⁻",ag:"O₂",an:[["SO₄²⁻",4],["OH⁻",4]],cat:[["H⁺",10]],
+ eq:"4OH⁻ → 2H₂O + O₂ + 4e⁻",why:"Sulfate ions are not discharged. Hydroxide ions from water are.",
+ obs:"Colourless gas at both electrodes, 2 volumes of H₂ to 1 of O₂. The acid becomes more concentrated."}};
+var TEST={"H₂":"H₂ gives a squeaky pop with a lighted splint.","O₂":"O₂ relights a glowing splint.","Cl₂":"Cl₂ bleaches damp litmus paper."};
+var COL={"Na⁺":"#7b46b5","H⁺":"#526272","Cl⁻":"#2f7d22","OH⁻":"#c0392b","SO₄²⁻":"#9a6b00"};
+var sel="conc",compare=false,predict=true,zoom=false,on=false,volts=6,score=0,total=0,t=0,last=0,tick=0,answers={},cells={},stack=false;
+function rnd(a,b){return a+Math.random()*(b-a)}
+function parts(list,f){var out=[];list.forEach(function(p){for(var i=0;i<p[1];i++)out.push(f(p[0]))});return out}
+function fresh(){Object.keys(E).forEach(function(k){var e=E[k];
+ function ion(s){return{s:s,x:rnd(55,305),y:rnd(125,320)}}
+ function near(s){return{s:s,u:rnd(.2,1),v:rnd(.08,.92)}}
+ cells[k]={c:0,a:0,qc:0,qa:0,bub:[],ions:parts(e.an.concat(e.cat),ion),za:parts(e.an,near),zc:parts(e.cat,near)}})}
+function vis(){return compare?["dil","conc"]:[sel]}
+function open(k){return !predict||!!answers[k]}
+function rate(k){return on&&cells[k].c<150?E[k].k*Math.max(0,volts-1.8)*.9:0}
+function isCat(s){return s==="Na⁺"||s==="H⁺"}
+
+function step(dt){vis().forEach(function(k){
+ var c=cells[k],e=E[k],r=rate(k),ratio=e.ag==="O₂"?.5:1,d=Math.min(r*dt,150-c.c);
+ c.c+=d;c.a+=d*ratio;c.qc+=d*2.5;c.qa+=d*2.5*ratio;
+ function bubble(x,gas){c.bub.push({x:x+rnd(-11,11),y:rnd(262,345),v:rnd(40,75),p:rnd(0,6),gas:gas,side:x})}
+ while(c.qc>=1){c.qc--;bubble(245,"H₂")}
+ while(c.qa>=1){c.qa--;bubble(115,e.ag)}
+ c.bub=c.bub.filter(function(b){b.y-=b.v*dt;return b.y>82+(b.side===245?c.c:c.a)});
+ c.ions.forEach(function(p){
+  p.x+=rnd(-25,25)*dt;p.y=Math.max(125,Math.min(320,p.y+rnd(-25,25)*dt));
+  if(on&&volts>0){var tx=isCat(p.s)?245:115;p.x+=(tx>p.x?1:-1)*volts*4*dt;
+   if(Math.abs(p.x-tx)<10){p.x=rnd(55,305);p.y=rnd(125,320)}}
+  p.x=Math.max(52,Math.min(308,p.x))});
+ [[c.za,e.ox],[c.zc,"H⁺"]].forEach(function(z){z[0].forEach(function(p){
+  p.v=Math.max(.08,Math.min(.92,p.v+rnd(-.3,.3)*dt));
+  if(r>0&&p.s===z[1]){p.u-=dt*r*.07;if(p.u<.04){p.u=1;p.v=rnd(.08,.92)}}
+  else{p.u+=rnd(-.3,.3)*dt-(on?volts*.015*dt:0);p.u=Math.max(r>0?.28:.08,Math.min(1,p.u))}})})})}
+
+function text(s,x,y,col,size,bold){g.fillStyle=col||"#14293d";g.font=(bold?"bold ":"")+(size||13)+"px Verdana,sans-serif";g.textAlign="center";g.textBaseline="middle";g.fillText(s,x,y)}
+function dot(x,y,r,fill,stroke){g.beginPath();g.arc(x,y,r,0,7);g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1.5;g.stroke()}}
+function path(pts,col,w){g.beginPath();g.moveTo(pts[0][0],pts[0][1]);pts.slice(1).forEach(function(p){g.lineTo(p[0],p[1])});g.strokeStyle=col;g.lineWidth=w;g.stroke()}
+function gasStyle(n){return n==="Cl₂"?["#d7ea4f","#687d00"]:n==="O₂"?["#d9efff","#2472ad"]:["#fff","#526272"]}
+function cell(k){
+ var c=cells[k],e=E[k],cur=rate(k)>0,show=open(k);
+ text(e.name,180,28,"#14293d",17,true);
+ g.fillStyle="#c4e6f6";g.fillRect(40,110,280,220);
+ if(e.ag==="Cl₂"&&c.a>0){g.fillStyle="rgba(200,220,40,"+Math.min(.3,c.a/250)+")";g.beginPath();g.arc(115,265,62,0,7);g.fill()}
+ path([[40,80],[40,330],[320,330],[320,80]],"#2d5573",4);
+ c.ions.forEach(function(p){text(p.s,p.x,p.y,COL[p.s],11,true)});
+ [[115,c.a,e.ag],[245,c.c,"H₂"]].forEach(function(s){var x=s[0];
+  g.fillStyle=$("mat").value;g.fillRect(x-7,230,14,120);
+  if(s[1]>0){g.fillStyle=s[2]==="Cl₂"?"rgba(215,234,79,.75)":"rgba(255,255,255,.9)";g.fillRect(x-24,82,48,s[1])}
+  path([[x-25,260],[x-25,80],[x+25,80],[x+25,260]],"#5b86a3",2)});
+ c.bub.forEach(function(b){var s=gasStyle(b.gas);dot(b.x+Math.sin(t*7+b.p)*2,b.y,b.gas==="H₂"?2.5:4,s[0],s[1])});
+ var wire=[[115,350],[115,395],[245,395],[245,350]];path(wire,"#14293d",3);
+ if(cur)for(var i=0;i<10;i++){var p=(t*volts*12+i*22)%220;
+  var x=p<45?115:p<175?115+p-45:245,y=p<45?350+p:p<175?395:395-(p-175);dot(x,y,5,"#1565c0")}
+ g.fillStyle=on?"#ffd33d":"#dbe3e9";g.fillRect(145,380,70,30);
+ text("+",132,381,"#b3261e",18,true);text("−",228,381,"#14293d",18,true);
+ text(volts.toFixed(1)+" V",180,396,"#14293d",13,true);
+ text("Anode (+)",85,424,"#b3261e",13,true);text("Cathode (−)",275,424,"#14293d",13,true);
+ if(cur)text("e⁻ flow →",180,366,"#1565c0",12,true);
+ if(zoom){zbox(c.za,8,"At the anode",show&&cur?e.ag:"",true);zbox(c.zc,184,"At the cathode",show&&cur?"H₂":"",false)}}
+function zbox(list,x,title,gas,left){
+ g.fillStyle="#fff";g.fillRect(x,445,168,180);g.strokeStyle="#2d5573";g.lineWidth=2;g.strokeRect(x,445,168,180);
+ text(title,x+84,458,"#14293d",12,true);
+ var ex=left?x+4:x+150;g.fillStyle=$("mat").value;g.fillRect(ex,470,14,150);
+ list.forEach(function(p){var px=left?x+30+p.u*120:x+138-p.u*120,py=477+p.v*138;
+  dot(px,py,12,"#fff",COL[p.s]);text(p.s,px,py,COL[p.s],p.s.length>3?8:10,true)});
+ if(gas)for(var i=0;i<3;i++){var s=gasStyle(gas),gy=610-((t*35+i*45)%135),gx=left?x+28:x+140;dot(gx,gy,11,s[0],s[1]);text(gas,gx,gy,"#14293d",9,true)}}
+
+function draw(){
+ var v=vis(),n=v.length,H=zoom?635:440;
+ stack=n>1&&cv.parentNode.clientWidth<560;
+ var W=stack?360:360*n,HT=stack?H*n:H,css=Math.min(cv.parentNode.clientWidth-28,n>1&&!stack?820:500);
+ if(css<=0)return;
+ var dpr=window.devicePixelRatio||1,pw=Math.round(css*dpr),ph=Math.round(css*HT/W*dpr);
+ if(cv.width!==pw||cv.height!==ph){cv.width=pw;cv.height=ph;cv.style.width=css+"px"}
+ g.setTransform(pw/W,0,0,pw/W,0,0);g.clearRect(0,0,W,HT);
+ v.forEach(function(k,i){g.save();g.translate(stack?0:i*360,stack?i*H:0);cell(k);g.restore()})}
+
+function live(){
+ var h="<table><tr><th>Cell</th><th>Current</th><th>Anode gas</th><th>Cathode gas</th></tr>";
+ vis().forEach(function(k){var c=cells[k];h+="<tr><td>"+E[k].short+"</td><td>"+Math.round(rate(k)/9.18*100)+"%</td><td>"+(c.a/5).toFixed(1)+" cm³</td><td>"+(c.c/5).toFixed(1)+" cm³</td></tr>"});
+ var note=vis().some(function(k){return cells[k].c>=150})?"A tube is full. Press Reset experiment to run again.":on&&volts<=1.8?"Voltage is too low to discharge ions. Raise it above 2 V.":"Volumes and current are illustrative, for comparison.";
+ $("live").innerHTML=h+"</table><p>"+note+"</p>"}
+function info(){
+ $("info").innerHTML="<h2>Equations and observations</h2>"+vis().map(function(k){var e=E[k];
+  if(!open(k))return"<p><b>"+e.short+":</b> locked until you commit a prediction.</p>";
+  return"<h2>"+e.short+"</h2><p>Anode, oxidation:<br><span class=eq>"+e.eq+"</span><br>Cathode, reduction:<br><span class=eq>"+CE+"</span></p><p>"+e.why+(k==="acid"?"":" Hydrogen is discharged because sodium is more reactive than hydrogen.")+"</p><p><b>Observe:</b> "+e.obs+"</p><p>"+TEST[e.ag]+" "+TEST["H₂"]+"</p>"+(k==="dil"?"<p>IGCSE model: a real dilute cell can give some Cl₂ as well as O₂.</p>":"")}).join("")}
+function questions(k){var e=E[k],ions=e.an.concat(e.cat).map(function(p){return p[0]}),gas=["H₂","O₂","Cl₂","Na"];
+ return[["Species oxidised (loses e⁻)",ions,e.ox],["Species reduced (gains e⁻)",ions,"H⁺"],["Product at the anode (+)",gas,e.ag],["Product at the cathode (−)",gas,"H₂"]]}
+function quiz(){
+ var q=$("quiz");q.hidden=!predict;if(!predict)return;
+ var qs=questions(sel),a=answers[sel],h="<h2>Predict: "+E[sel].short+"</h2>";
+ if(a){var right=0;h+=qs.map(function(x,i){var ok=a[i]===x[2];right+=ok;return"<p class="+(ok?"ok":"bad")+">"+(ok?"✓ ":"✗ ")+x[0]+": you chose "+a[i]+(ok?"":", answer "+x[2])+"</p>"}).join("");
+  h+="<p><b>"+right+" of 4 correct.</b> Now switch the power on to check.</p>";
+  var next=vis().filter(function(k){return !answers[k]})[0];if(next)h+="<p>Next, choose "+E[next].short+" and predict it.</p>"}
+ else{h+=qs.map(function(x,i){return"<label for=q"+i+">"+x[0]+"</label><select id=q"+i+"><option value=''>Choose…</option>"+x[1].map(function(o){return"<option>"+o+"</option>"}).join("")+"</select>"}).join("")+"<button class=go id=commit>Commit prediction</button><div id=qmsg class=bad></div>"}
+ q.innerHTML=h;
+ if(!a)$("commit").onclick=function(){
+  var p=qs.map(function(x,i){return $("q"+i).value});
+  if(p.indexOf("")>-1){$("qmsg").textContent="Answer all four questions first.";return}
+  answers[sel]=p;qs.forEach(function(x,i){total++;score+=p[i]===x[2]});$("msg").textContent="";render()}}
+function render(){
+ if(on&&!vis().every(open))on=false;
+ $("power").textContent="Power: "+(on?"ON":"OFF");$("power").setAttribute("aria-pressed",on);
+ Array.prototype.forEach.call($("pick").children,function(b){b.setAttribute("aria-pressed",b.value===sel)});
+ $("score").textContent="Prediction score: "+score+" / "+total;
+ quiz();info();live()}
+
+Object.keys(E).forEach(function(k){var b=document.createElement("button");b.value=k;b.textContent=E[k].short;
+ b.onclick=function(){sel=k;if(k==="acid"){compare=false;$("compare").checked=false}$("msg").textContent="";render()};$("pick").appendChild(b)});
+$("compare").onchange=function(){compare=this.checked;if(compare&&sel==="acid")sel="dil";on=false;render()};
+$("predict").onchange=function(){predict=this.checked;$("msg").textContent="";render()};
+$("zoom").onchange=function(){zoom=this.checked};
+$("volts").oninput=function(){volts=+this.value;$("vout").textContent=volts.toFixed(1)+" V";live()};
+$("power").onclick=function(){var need=vis().filter(function(k){return !open(k)});
+ $("msg").textContent=need.length?"First commit a prediction for: "+need.map(function(k){return E[k].short}).join(", ")+".":"";
+ if(!need.length){on=!on;render()}};
+$("reset").onclick=function(){on=false;answers={};volts=6;$("volts").value=6;$("vout").textContent="6.0 V";$("msg").textContent="";fresh();render()};
+$("clear").onclick=function(){score=0;total=0;render()};
+
+function loop(now){
+ var dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;t+=dt;
+ try{step(dt);draw();tick+=dt;if(tick>.25){tick=0;if(on)live()}requestAnimationFrame(loop)}
+ catch(err){$("msg").textContent="The simulation stopped. Please reload the page."}}
+fresh();render();requestAnimationFrame(loop);
+})();
+</script>
+<noscript><p>Please enable JavaScript to run this simulation.</p></noscript>
+</body>
+</html>
